@@ -93,3 +93,7 @@ claude --plugin-dir <folder>       # run it from a folder
 claude plugin test <folder>        # tests
 claude plugin validate <folder>    # what the engine would refuse
 ```
+
+## License
+
+[MIT](LICENSE)
