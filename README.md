@@ -6,6 +6,8 @@ It works in **Claude Code in the terminal** only. It is not a plugin for other c
 
 ![A reply, the files a turn changed, and the usage meters under the prompt](docs/screenshot.png)
 
+*The figures are made up, to show all three colors.*
+
 ## Install
 
 At the prompt of a terminal session of Claude Code:
@@ -46,7 +48,7 @@ Every part can be switched off in `/cockpit`.
 
 ## Model and effort menus
 
-![The list of models open under its button](docs/model-menu.png)
+<img src="docs/model-menu.png" width="660" alt="The list of models open under its button">
 
 The menus take the place of the model and the effort in your own status line, so it has to print them as parts split by ` | `, such as `my-app | Opus 5.6 | effort high`. If yours does not, or you have none, save this as `~/.claude/statusline.js`:
 
