@@ -1,0 +1,11 @@
+{
+  "name": "cockpit-for-claude",
+  "owner": { "name": "Dmitry-Karas" },
+  "plugins": [
+    {
+      "name": "cockpit",
+      "source": "./",
+      "description": "A cockpit for the Claude Code terminal: styled replies, live progress, usage meters with a forecast, and model and effort menus in the status line."
+    }
+  ]
+}
