@@ -4,12 +4,7 @@ A plugin for [Claude Code](https://code.claude.com/docs) that turns its terminal
 
 It works in **Claude Code in the terminal** only. It is not a plugin for other coding agents.
 
-```
-➜  my-app git:(main)   opus 5.6 ▾  │  high ▾  │  ⛭
-ctx ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆ 42% 84k · ~9 turns to /compact
-5h  ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆ 40% → 50% · resets 17:00 · cache 48m
-7d  ▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆ 20% → 28% · resets Sun 16:00
-```
+![A reply, the files a turn changed, and the usage meters under the prompt](docs/screenshot.png)
 
 ## Install
 
@@ -50,6 +45,8 @@ It was made and tested on Claude Code 2.1.358, on Linux under WSL. Older version
 Every part can be switched off in `/cockpit`.
 
 ## Model and effort menus
+
+![The list of models open under its button](docs/model-menu.png)
 
 The menus take the place of the model and the effort in your own status line, so it has to print them as parts split by ` | `, such as `my-app | Opus 5.6 | effort high`. If yours does not, or you have none, save this as `~/.claude/statusline.js`:
 
