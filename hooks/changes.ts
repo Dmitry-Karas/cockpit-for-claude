@@ -1,6 +1,7 @@
 // What a turn changed on disk: plain functions over what git and the tools report.
 
 import { counted } from './meter'
+import { insideOf } from './paths'
 
 type Counts = { added: number; removed: number }
 export type Changed = Counts & { path: string }
@@ -61,7 +62,7 @@ export const changedByTools = (uses: readonly Use[]): Changed[] => {
 export const mergeChanged = (inside: readonly Changed[], byTools: readonly Changed[], root: string | null): Changed[] => {
   const seen = new Set(inside.map(f => f.path))
   const rest = byTools
-    .map(f => (root !== null && f.path.startsWith(`${root}/`) ? { ...f, path: f.path.slice(root.length + 1) } : f))
+    .map(f => ({ ...f, path: (root === null ? undefined : insideOf(root, f.path)) ?? f.path }))
     .filter(f => !seen.has(f.path))
   return [...inside, ...rest]
 }

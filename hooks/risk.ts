@@ -1,11 +1,14 @@
 // What stands out in a call Claude asks permission for. A hint for the person, no guard:
 // it knows common commands by their form alone, and saying nothing does not mean safe.
 
+import { insideOf, isAbsolute } from './paths'
+
 export type Risk = { level: 'danger' | 'caution'; text: string }
 
 // Tried in order on each command of a line, after any `NAME=value` and `sudo`.
 const RULES: [RegExp, Risk['level'], string][] = [
   [/^rm\s/, 'danger', 'deletes files for good'],
+  [/^(?:remove-item|ri|del|erase|rd|rmdir)\s/i, 'danger', 'deletes files for good'],
   [/^(?:shred|mkfs\S*|dd)\s/, 'danger', 'overwrites data for good'],
   [/^find\s.*\s(?:-delete|-exec\s+rm)\b/, 'danger', 'deletes every file it finds'],
   [/^git\s+reset\s.*--hard\b/, 'danger', 'discards uncommitted changes'],
@@ -49,8 +52,8 @@ const riskOfCommand = (command: string): Risk | null => {
 
 export const riskOf = (tool: string, input: unknown, cwd: string): Risk | null => {
   const fields = (typeof input === 'object' && input !== null ? input : {}) as Record<string, unknown>
-  if (tool === 'Bash') return typeof fields.command === 'string' ? riskOfCommand(fields.command) : null
+  if (tool === 'Bash' || tool === 'PowerShell') return typeof fields.command === 'string' ? riskOfCommand(fields.command) : null
   const path = fields.file_path ?? fields.notebook_path
   if (!['Edit', 'Write', 'NotebookEdit'].includes(tool) || typeof path !== 'string') return null
-  return path.startsWith('/') && !path.startsWith(`${cwd}/`) ? { level: 'caution', text: 'changes a file outside this folder' } : null
+  return isAbsolute(path) && insideOf(cwd, path) === undefined ? { level: 'caution', text: 'changes a file outside this folder' } : null
 }

@@ -1,10 +1,14 @@
 // What Claude is doing now: names of tool calls and their times. Plain, no drawing.
 
+import { baseName } from './paths'
+import { settings } from './settings'
+
 export type Call = { tool_use_id?: string; tool: string; input: unknown; isRunning: boolean }
 export type Kind = { icon: string; name: string; verb: string }
 
 const KINDS: Record<string, Kind> = {
   Bash: { icon: '▶', name: 'bash', verb: 'running' },
+  PowerShell: { icon: '▶', name: 'bash', verb: 'running' },
   Read: { icon: '◇', name: 'read', verb: 'reading' },
   Edit: { icon: '✎', name: 'edit', verb: 'editing' },
   Write: { icon: '✎', name: 'write', verb: 'writing' },
@@ -16,8 +20,10 @@ const KINDS: Record<string, Kind> = {
   Agent: { icon: '✦', name: 'agent', verb: 'agent' },
 }
 
-export const kindOf = (tool: string): Kind =>
-  (Object.hasOwn(KINDS, tool) ? KINDS[tool] : undefined) ?? { icon: '•', name: 'tool', verb: 'running' }
+export const kindOf = (tool: string): Kind => {
+  const kind = (Object.hasOwn(KINDS, tool) ? KINDS[tool] : undefined) ?? { icon: '•', name: 'tool', verb: 'running' }
+  return kind.icon === '✎' ? { ...kind, icon: settings.signs.edit } : kind
+}
 
 export const cut = (text: string, max = 44): string => {
   const line = text.trim().split('\n')[0] ?? ''
@@ -37,7 +43,7 @@ export const describe = (tool: string, input: unknown): string => {
   const field = (name: string) => (typeof fields[name] === 'string' ? (fields[name] as string) : '')
   const path = field('file_path') || field('notebook_path')
   const about = path
-    ? (path.split('/').pop() ?? path)
+    ? (baseName(path))
     : field('command') || field('pattern') || field('query') || field('url') || field('description')
   const known = Object.hasOwn(KINDS, tool)
   return `${kindOf(tool).verb} ${cut(about || (known ? '' : tool.replace(/^mcp__/, '').replace(/__/g, ' · ')))}`.trim()

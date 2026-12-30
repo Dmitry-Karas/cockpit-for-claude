@@ -66,12 +66,17 @@ export const bar = (percent: number, width: number): string => {
 export const spark = (values: readonly number[]): string =>
   values.map(v => SPARKS[Math.min(7, Math.floor((Math.max(v, 0) / 100) * 8))]).join('')
 
-// "18:40", or "Mon 10:00" when it is another day, in the time zone of the terminal.
+// Minutes the person's time is ahead of the terminal's, where the two differ (see system.ts).
+let zoneShift = 0
+export const setZoneShift = (minutes: number): void => { zoneShift = minutes }
+
+// "18:40", or "Mon 10:00" when it is another day.
 export const clock = (at: number, now: number): string => {
+  const shown = at + zoneShift * 60_000
   const day = (t: number) => new Intl.DateTimeFormat('en-CA').format(t)
-  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at)
-  if (day(at) === day(now)) return time
-  return `${new Intl.DateTimeFormat('en-GB', { weekday: 'short' }).format(at)} ${time}`
+  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(shown)
+  if (day(shown) === day(now + zoneShift * 60_000)) return time
+  return `${new Intl.DateTimeFormat('en-GB', { weekday: 'short' }).format(shown)} ${time}`
 }
 
 // When the limit runs out at the window's average pace so far; null when it lasts

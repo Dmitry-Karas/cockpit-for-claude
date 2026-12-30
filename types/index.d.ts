@@ -57,6 +57,8 @@ declare module 'claude-code' {
       tick: number
       // The model and effort the buttons mark.
       pick: { model?: string; version?: string; effort?: string }
+      // The model and effort in use and the folder's name, for a status line that names none.
+      facts: { model?: string; effort?: string; folder: string }
       // The list the buttons are open on.
       menu: 'model' | 'effort' | null
       // Whether the window lists every theme.

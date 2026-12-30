@@ -1,6 +1,6 @@
 {
   "name": "cockpit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "license": "MIT",
   "description": "A cockpit for the terminal: styled replies (frame, headings, tables, code cards with /cc), what Claude is doing now, labelled and timed tool rows, and in the status line model and effort buttons and context and limit capsules with a forecast.",
   "author": {
@@ -11,5 +11,45 @@
     "hosts": [
       "platform.claude.com"
     ]
+  },
+  "userConfig": {
+    "links": {
+      "type": "string",
+      "title": "File links",
+      "description": "What opens a file named in a reply: auto is VS Code where it is installed, else what the system uses",
+      "options": [
+        "auto",
+        "vscode",
+        "cursor",
+        "file"
+      ],
+      "default": "auto",
+      "required": false
+    },
+    "signs": {
+      "type": "string",
+      "title": "Signs",
+      "description": "plain replaces signs that some fonts lack",
+      "options": [
+        "full",
+        "plain"
+      ],
+      "default": "full",
+      "required": false
+    },
+    "words": {
+      "type": "string",
+      "title": "Copy icon: words of your language",
+      "description": "After which code gets a copy icon, as \"names: rama*; asks: escribe; or: o\" for branch, type and or; * is any ending",
+      "default": "",
+      "required": false
+    },
+    "layout": {
+      "type": "string",
+      "title": "Keyboard layout",
+      "description": "What your layout types with the keys qwertyuiop[]asdfghjkl;zxcvbnm'\\,. in this order, so that the keys of /cockpit work in it",
+      "default": "",
+      "required": false
+    }
   }
 }

@@ -5,9 +5,11 @@ import type { EngineInterface, On } from 'claude-code'
 
 import type { CodeEntry } from '../types'
 import { counted } from './meter'
-import { COPY_ICON, type Piece, pieces, units } from './offers'
+import { copySign, type Piece, pieces, units } from './offers'
 import { type Block, type Inline, cellWidth, codeBlocks, gradient, hashOf, isCompact, parse, plainText, spans } from './parse'
+import { linkOf, resolvePath } from './paths'
 import { currentLook } from './state'
+import { linkTargetOf } from './system'
 
 // Each file names the state it uses: the engine reads the references in the file itself.
 const codesAtom = atom({ plugin: 'cockpit', key: 'codes' } as const, [] as CodeEntry[])
@@ -16,10 +18,6 @@ const expandedAtom = atom({ plugin: 'cockpit', key: 'expanded' } as const, [] as
 
 const FOLD_AT = 30
 const PREVIEW_LINES = 12
-// Where a file path link opens: 'vscode' opens VS Code (in WSL, through its WSL remote);
-// 'file' gives the terminal a file:// link.
-const LINK_TARGET: 'vscode' | 'file' = 'vscode'
-
 // Bar drawn before a heading, by level (index 0 is level 1).
 export const HEADING_BARS = ['█ ', '▌ ', '▎ ', '▏ ', '▏ ', '▏ ']
 
@@ -32,26 +30,6 @@ const CALLOUTS = {
 } as const
 
 export const lines = (n: number): string => counted(n, 'line')
-
-// Joins a path onto a directory and folds "." and "..".
-export const resolvePath = (cwd: string, path: string): string => {
-  const parts = (path.startsWith('/') ? path : `${cwd}/${path}`).split('/')
-  const out: string[] = []
-
-  for (const p of parts) {
-    if (p === '' || p === '.') {
-      continue
-    }
-
-    if (p === '..') {
-      out.pop()
-    } else {
-      out.push(p)
-    }
-  }
-
-  return '/' + out.join('/')
-}
 
 // Adds the closed code blocks of the session's replies to the numbered list.
 export async function collectCodes($: EngineInterface): Promise<void> {
@@ -94,8 +72,7 @@ export async function hrefOf($: EngineInterface, path: string, at = ''): Promise
     distroCache = (await $.env.get('WSL_DISTRO_NAME').catch(() => undefined)) ?? null
   }
 
-  if (LINK_TARGET !== 'vscode') return `file://${path}`
-  return distroCache ? `vscode://vscode-remote/wsl+${distroCache}${path}${at}` : `vscode://file${path}${at}`
+  return linkOf(path, at, await linkTargetOf($), distroCache)
 }
 
 async function linkTargets($: EngineInterface, nodes: Inline[]): Promise<Map<string, string>> {
@@ -248,14 +225,14 @@ export function registerReply(on: On): void {
           $.ui.toast(copied.isCopied ? 'Copied' : `Could not copy: ${copied.reason}`)
         }}
       >
-        <Text color={look.marker} backgroundColor={bg}>{lead + COPY_ICON}</Text>
+        <Text color={look.marker} backgroundColor={bg}>{lead + copySign()}</Text>
       </Button>
     )
 
     // On a chip the icon goes inside, after the chip's own space; elsewhere it brings one.
     const isChip = ({ node }: Piece) => look.chip !== undefined && (node.kind === 'code' || (node.kind === 'path' && node.isCode))
     const pieceIcon = (p: Piece & { copy: string }, bg?: string) => (isChip(p) ? copyIcon(p.copy, look.chip, '') : copyIcon(p.copy, bg))
-    const iconWidth = (p: Piece) => (p.copy === undefined ? 0 : COPY_ICON.length + (isChip(p) ? 0 : 1))
+    const iconWidth = (p: Piece) => (p.copy === undefined ? 0 : copySign().length + (isChip(p) ? 0 : 1))
     const isOffer = (p: Piece): p is Piece & { copy: string } => p.copy !== undefined
 
     const drawPiece = ({ node, styles }: Piece, hasLinks = true) =>
@@ -368,7 +345,7 @@ export function registerReply(on: On): void {
             {isFullscreen && b.isClosed ? (
               // A click works where the terminal reports clicks: the fullscreen layout.
               <Button key={`copy:${hash}`} plain onPress={copy}>
-                <Text color={look.marker}>{' ' + COPY_ICON}</Text>
+                <Text color={look.marker}>{' ' + copySign()}</Text>
               </Button>
             ) : null}
           </Box>

@@ -6,12 +6,14 @@ import { capsuleColors, usageRows } from './capsules'
 import { type Files, type Snapshot, changedBetween, changedByTools, filesOf, filesText, mergeChanged, namesOf, statOf } from './changes'
 import { agentsText, createTracker, kindOf, kindOfGroup, phaseText } from './live'
 import { COMPACT_AT, type Tone, counted, duration, keepEstimate, report, toUsage, turnLine } from './meter'
-import { toastScript } from './notify'
-import { collectCodes, hrefOf, lines, refreshLinks, registerReply, resolvePath } from './reply'
+import { baseName, isAbsolute, resolvePath } from './paths'
+import { collectCodes, hrefOf, lines, refreshLinks, registerReply } from './reply'
 import { riskOf } from './risk'
+import { applySettings, settings } from './settings'
 import { PARTS, currentLook, isOff } from './state'
 import { DEFAULT_STYLE, type Look, STYLE_NAMES, STYLE_NOTES, isStyleName, schemeOf } from './styles'
-import { type Action, BUILT_IN, CLOSE, type Item, type Menu, type Pick, type Place, MODELS_URL, currentOf, isModels, itemsOf, itemsWidth, makeRoom, menuOf, modelsOf } from './switcher'
+import { findZone, systemNotify } from './system'
+import { type Action, BUILT_IN, CLOSE, EFFORTS, type Item, type Menu, type Pick, type Place, MODELS_URL, currentOf, isModels, itemsOf, itemsWidth, makeRoom, menuOf, modelsOf, nameOfModel, withModel } from './switcher'
 import { applyStyle, openWindow, registerWindow, togglePart } from './window'
 
 // Each file names the state it uses: the engine reads the references in the file itself.
@@ -30,6 +32,7 @@ const menuAtom = atom({ plugin: 'cockpit', key: 'menu' } as const, null as Menu)
 const modelsAtom = atom({ plugin: 'cockpit', key: 'models' } as const, BUILT_IN)
 const placeAtom = atom({ plugin: 'cockpit', key: 'place' } as const, null as (Place & { rows: number; meters: { columns: number; maxRows: number } | null }) | null)
 const pickAtom = atom({ plugin: 'cockpit', key: 'pick' } as const, {} as Pick)
+const factsAtom = atom({ plugin: 'cockpit', key: 'facts' } as const, { folder: '' } as { model?: string; effort?: string; folder: string })
 const turnsAtom = atom({ plugin: 'cockpit', key: 'turns' } as const, [] as StoredTurn[])
 const filesAtom = atom({ plugin: 'cockpit', key: 'files' } as const, null as StoredFiles | null)
 const isFilesOpenAtom = atom({ plugin: 'cockpit', key: 'isFilesOpen' } as const, false)
@@ -200,7 +203,7 @@ const changedFiles = async ($: EngineInterface, uses: Awaited<ReturnType<typeof 
   const root = own && was ? was.root : null
   const all = mergeChanged(inside, changedByTools(uses), root)
   if (all.length === 0) return null
-  const files = filesOf(all, all.some(f => root !== null && !f.path.startsWith('/')))
+  const files = filesOf(all, all.some(f => root !== null && !isAbsolute(f.path)))
   const list = await Promise.all(files.list.map(async file => {
     const path = resolvePath(root ?? '/', file.path)
     return (await $.fs.exists(path).catch(() => false)) ? { ...file, href: await hrefOf($, path) } : file
@@ -229,17 +232,16 @@ const FILE_ROWS = 10
 const NOTIFY_FROM_MS = 60_000
 const WAITS_MS = 5000
 
-// By the person's own channel; where the terminal has none, by Windows, which WSL reaches
-// (elsewhere powershell.exe does not start, and nothing is shown). Nothing is sent to a
-// window that is being looked at.
+// By the person's own channel; where the terminal has none, by the system. Nothing is sent
+// to a window that is being looked at.
 const notify = async ($: EngineInterface, text: string): Promise<void> => {
   if (await isOff($, 'notify')) return
   const focus = await $.state.get({ plugin: 'engine', key: 'focus' } as const).catch(() => undefined)
   if (focus?.value === 'focused') return
-  const title = `Claude · ${(await $.session.cwd()).split('/').pop() || '/'}`
+  const title = `Claude · ${baseName(await $.session.cwd())}`
   const sent = await $.ui.notify(text, { title })
   if (sent.isSent || sent.reason !== 'no-channel') return
-  await $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', toastScript(title, text)], { timeoutMs: 15_000 })
+  await systemNotify($, title, text)
 }
 
 // Goes up whenever the session starts or stops waiting for the person.
@@ -275,6 +277,17 @@ const refreshLive = async ($: EngineInterface): Promise<void> => {
   }
 }
 
+// The model and effort in use, for a status line that does not name them.
+const refreshFacts = async ($: EngineInterface, effort?: string): Promise<void> => {
+  const now = await read($, factsAtom)
+  const next = {
+    model: nameOfModel(await $.session.model()) ?? now.model,
+    effort: effort ?? now.effort,
+    folder: baseName(await $.session.cwd()),
+  }
+  if (JSON.stringify(next) !== JSON.stringify(now)) await update($, factsAtom, () => next)
+}
+
 // The status line without the figures the meters under it show: `ctx`, `5h` and `7d`
 // parts of a line split by " | ". With `isEmptyOnly`, just those with no figure yet.
 export const withoutMeters = (text: string, isEmptyOnly = false): string =>
@@ -301,7 +314,8 @@ const restore = async ($: EngineInterface): Promise<void> => {
   if (measured) await update($, usageAtom, () => toUsage(measured, known))
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  applySettings(options)
   registerWindow(on)
   registerReply(on)
 
@@ -345,6 +359,10 @@ export const register: Register = on => {
     void refreshModels($)
     $.clock.every(MODELS_EVERY_MS, () => void refreshModels($))
 
+    void findZone($).catch(() => undefined)
+    void refreshFacts($).catch(() => undefined)
+    $.clock.every(LIVE_EVERY_MS, () => void refreshFacts($).catch(() => undefined))
+
     // Moves the time left on while nothing else redraws the band.
     $.clock.every(60_000, () => {
       void update($, minuteAtom, n => n + 1)
@@ -377,6 +395,20 @@ export const register: Register = on => {
     // Not waited for: the session is bound only now, and the count takes a while.
     void estimateContext($).catch(() => undefined)
     return started
+  })
+
+  // Each request tells the effort it is made with. It is only looked at: the answer passes on.
+  on('turn.step', async function* ($, e, next) {
+    if (e.agentId === undefined && typeof e.effort === 'string') void refreshFacts($, e.effort).catch(() => undefined)
+    return yield* next(e)
+  })
+
+  // As the person sets it, before the next request.
+  on('command.run', { command: 'effort' }, async ($, e, next) => {
+    const result = await next(e)
+    const effort = EFFORTS.find(name => name === e.args.trim().toLowerCase())
+    if (effort) void refreshFacts($, effort).catch(() => undefined)
+    return result
   })
 
   on('session.measure', async ($, e, next) => {
@@ -614,7 +646,7 @@ export const register: Register = on => {
     const isOpen = isFullscreen && (await read($, isFilesOpenAtom))
     const steps = isFullscreen && !(await isOff($, 'next')) ? NEXT_STEPS : []
     const openDiff = () => void $.command.run({ command: 'diff', args: '' }).catch(error => $.ui.toast(`/diff: ${String(error)}`))
-    const total = `✎ ${counted(files.count, 'file')} `
+    const total = `${settings.signs.edit} ${counted(files.count, 'file')} `
     const shown = files.list.slice(0, Math.max(1, Math.min(FILE_ROWS, e.props.maxRows - 3)))
     const width = Math.max(...shown.map(f => `+${f.added} −${f.removed}`.length))
     return (
@@ -684,8 +716,11 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
-    const own = e.props.text
     const models = await read($, modelsAtom)
+    const facts = await read($, factsAtom)
+    // Clicks reach Claude Code in the fullscreen layout alone: elsewhere the line stays as it is.
+    const hasButtons = e.viewport?.isFullscreen === true && !(await isOff($, 'models'))
+    const own = hasButtons && !e.props.isManaged ? withModel(e.props.text, facts, facts.folder, models) : e.props.text
     if (own !== null) {
       const now = currentOf(own, models)
       if (now.model !== shownPick.model || now.version !== shownPick.version || now.effort !== shownPick.effort) {
@@ -708,10 +743,9 @@ export const register: Register = on => {
       usage ? usageRows(usage, now, e.props.columns, colors, isCompactNamed, history, maxRows) : []
     const hasMeters = metersOf(true, 1).length > 0
     const trimmed = own === null ? null : withoutMeters(own, !hasMeters)
-    // Clicks reach Claude Code in the fullscreen layout alone; elsewhere the text stays.
     const hasSpareRow = trimmed !== null && e.props.maxRows > trimmed.split('\n').length + (hasMeters ? 1 : 0)
     const room =
-      trimmed !== null && e.viewport?.isFullscreen === true && !(await isOff($, 'models'))
+      trimmed !== null && hasButtons
         ? makeRoom(trimmed, e.props.columns, models, hasSpareRow)
         : null
     const text = room?.text ?? trimmed

@@ -4,10 +4,11 @@
 // Pure functions only: no `$`, so the tests call them directly.
 
 import { type Inline, plainText } from './parse'
+import { settings } from './settings'
 
 // The drawn copy control. The space after the sign is part of it: many fonts draw the sign
 // wider than its one column, over whatever stands next.
-export const COPY_ICON = '⧉ '
+export const copySign = (): string => settings.signs.copy
 
 type Style = 'bold' | 'italic' | 'strike'
 
@@ -19,7 +20,7 @@ const BANG_RE = /^!\s+\S/
 const PROMPT_RE = /^\$\s+(?=\S)/
 // A program and at least one argument, after any `NAME=value` and `sudo`.
 const SHELL_RE =
-  /^(?:\w+=\S*\s+)*(?:sudo\s+)?(?:\.{0,2}\/\S+|npm|npx|pnpm|yarn|bun|deno|node|tsx|git|gh|claude|cd|ls|cat|mkdir|cp|mv|rm|touch|chmod|chown|kill|pkill|curl|wget|ssh|scp|tar|unzip|grep|rg|sed|awk|find|python3?|pip3?|uv|docker|make|cargo|go|apt|apt-get|brew|systemctl|wsl|wsl\.exe|powershell|powershell\.exe|pwsh|winget|code|bash|sh|zsh|source|export|echo|netlify|firebase|gcloud|tmux|tsc|jq|vite|vitest|eslint|prettier|head|tail|less|df|du|ps|ln|diff|openssl|rsync|dotnet|java|sqlite3|psql|explorer\.exe|cmd\.exe)\s+\S/
+  /^(?:\w+=\S*\s+)*(?:sudo\s+)?(?:\.{0,2}\/\S+|[a-z]:\\\S+|\.{1,2}\\\S+|npm|npx|pnpm|yarn|bun|deno|node|tsx|git|gh|claude|cd|ls|cat|mkdir|cp|mv|rm|touch|chmod|chown|kill|pkill|curl|wget|ssh|scp|tar|unzip|grep|rg|sed|awk|find|python3?|pip3?|uv|docker|make|cargo|go|apt|apt-get|brew|systemctl|wsl|wsl\.exe|powershell|powershell\.exe|pwsh|winget|code|bash|sh|zsh|source|export|echo|netlify|firebase|gcloud|tmux|tsc|jq|vite|vitest|eslint|prettier|head|tail|less|df|du|ps|ln|diff|openssl|rsync|dotnet|java|sqlite3|psql|explorer\.exe|cmd\.exe)\s+\S/
 
 // What the icon after a piece of inline code copies; undefined for code that is no command.
 export const commandOf = (code: string): string | undefined => {
@@ -53,14 +54,19 @@ export const isValue = (code: string): boolean => {
   return !/[…<>*]|\.\.\.$/.test(text) && VALUES.some(re => re.test(text))
 }
 
-// The word before names what follows: "branch `snow`".
-const NAMES_RE =
-  /(?<![\p{L}])(?:branch(?:es)?|commits?|tags?|folder|files?|password|id)(?![\p{L}])[:\s*_(«"]*$/iu
+// The words of the person's own language come from the settings, with `*` for any ending.
+const either = (english: string, own: readonly string[]): string =>
+  [english, ...own.map(word => word.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\p{L}*'))].join('|')
 
-// The text before a word ends in a request to write it: "type `yes`".
-const ASKS_RE =
-  /(?<![\p{L}])(?:type|write|reply|say|enter|paste)(?![\p{L}])[^.,;!?«»"“”\n]{0,25}$/iu
-const OR_RE = /^\s*(?:or|,|\/)\s*$/iu
+const patterns = () => ({
+  // The word before names what follows: "branch `snow`".
+  names: new RegExp(`(?<![\\p{L}])(?:${either('branch(?:es)?|commits?|tags?|folder|files?|password|id', settings.words.names)})(?![\\p{L}])[:\\s*_(«"]*$`, 'iu'),
+  // The text before a word ends in a request to write it: "type `yes`".
+  asks: new RegExp(`(?<![\\p{L}])(?:${either('type|write|reply|say|enter|paste', settings.words.asks)})(?![\\p{L}])[^.,;!?«»"“”\\n]{0,25}$`, 'iu'),
+  or: new RegExp(`^\\s*(?:${either('or|,|\\/', settings.words.or)})\\s*$`, 'iu'),
+})
+let built: { from: unknown; is: ReturnType<typeof patterns> } | undefined
+const patternsNow = () => (built?.from === settings.words ? built : (built = { from: settings.words, is: patterns() })).is
 
 export const pieces = (nodes: Inline[]): Piece[] => {
   const out: Piece[] = []
@@ -68,7 +74,8 @@ export const pieces = (nodes: Inline[]): Piece[] => {
   let before = ''
   let lastEnd = -1
 
-  const isAsked = (text: string) => ASKS_RE.test(text) || NAMES_RE.test(text) || (lastEnd >= 0 && OR_RE.test(text.slice(lastEnd)))
+  const { names, asks, or } = patternsNow()
+  const isAsked = (text: string) => asks.test(text) || names.test(text) || (lastEnd >= 0 && or.test(text.slice(lastEnd)))
 
   const walk = (list: Inline[], styles: Style[]) => {
     for (const node of list) {

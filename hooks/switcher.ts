@@ -1,6 +1,7 @@
 // The model and effort buttons of the status line: plain functions, no drawing.
 
 import { cellWidth } from './parse'
+import { settings } from './settings'
 
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
@@ -60,6 +61,24 @@ export const currentOf = (text: string, models: Models = BUILT_IN): Pick => {
   const model = parts.map(p => pattern.exec(p)).find(Boolean)
   const effort = parts.map(p => EFFORT.exec(p)).find(Boolean)
   return { model: model?.[1]?.toLowerCase(), version: model?.[2], effort: effort?.[1]?.toLowerCase() }
+}
+
+// "Opus 5.6" of "claude-opus-5-6", whatever stands around the id; undefined for another model.
+export const nameOfModel = (id: string): string | undefined => {
+  const [, name, major, minor] = /claude-([a-z]+)-(\d{1,2})(?!\d)(?:-(\d{1,2})(?!\d))?/.exec(id) ?? []
+  return name && `${name[0]!.toUpperCase()}${name.slice(1)} ${major}${minor === undefined ? '' : `.${minor}`}`
+}
+
+// The person's status line, with the model and the effort added where it names no model, so
+// that the buttons have their place with any status line, or with none.
+export const withModel = (text: string | null, facts: { model?: string; effort?: string }, folder: string, models: Models = BUILT_IN): string | null => {
+  if (facts.model === undefined || (text !== null && currentOf(text, models).model !== undefined)) return text
+  const named = [facts.model, ...(facts.effort ? [`effort ${facts.effort}`] : [])]
+  if (text === null || text.trim() === '') return [folder, ...named].join(' | ')
+  const lines = text.split('\n')
+  // One that names the effort alone keeps its own.
+  const own = currentOf(text, models).effort === undefined ? named : named.slice(0, 1)
+  return [[lines[0]!, ...own].join(' | '), ...lines.slice(1)].join('\n')
 }
 
 // What a press does: `args` go to /model or /effort, `pick` is what is marked at once.
@@ -127,7 +146,7 @@ export const itemsOf = (pick: Pick, open: Menu = null, isCompactAdvised = false)
     ...(isCompactAdvised ? [{ text: ' /compact ', tone: 'advice', key: 'compact', action: { kind: 'compact' } } as Item, RULE] : []),
     // Not ⚙: that one is an emoji, drawn in its own colors, so it is lost on the fill under
     // the pointer. Two spaces after, as fonts may draw the sign wider than its cell.
-    { text: ' ⛭  ', tone: 'idle', key: 'window', action: { kind: 'window' } },
+    { text: ` ${settings.signs.window}  `, tone: 'idle', key: 'window', action: { kind: 'window' } },
   ]
 }
 

@@ -351,9 +351,12 @@ export type Inline =
 const PUNCT = /[!-/:-@[-`{-~]/
 const WORD = /[\p{L}\p{N}]/u
 const URL_RE = /^https?:\/\/[^\s<>]+/
-// A file path with at least one slash and an extension, optionally :line or :line:col.
-const PATH_RE = /^(?:\/|\.{1,2}\/)?(?:[\w.@-]+\/)+[\w.@-]*\.[A-Za-z0-9]{1,10}(?::(\d+)(?::\d+)?)?/
+// A file path with at least one slash and an extension, optionally :line or :line:col; on
+// Windows with a drive and backslashes.
+const PATH_RE = /^(?:(?:\/|\.{1,2}\/)?(?:[\w.@-]+\/)+|[A-Za-z]:[\\/](?:[\w.@-]+[\\/])*)[\w.@-]*\.[A-Za-z0-9]{1,10}(?::(\d+)(?::\d+)?)?/
 const PATH_FULL_RE = new RegExp(PATH_RE.source + '$')
+// In code a path may have spaces after its drive, and backslashes with no drive before them.
+const WINDOWS_PATH_RE = /^(?:[A-Za-z]:\\(?:[\w.@ -]+\\)*|(?:[\w.@-]+\\)+)[\w.@ -]*\.[A-Za-z0-9]{1,10}(?::\d+){0,2}$/
 
 // Splits "src/a.ts:12:3" into its path and line.
 const pathParts = (text: string): { path: string; line?: number } => {
@@ -466,7 +469,7 @@ export const spans = (text: string): Inline[] => {
           body = body.slice(1, -1)
         }
 
-        const node: Inline = PATH_FULL_RE.test(body)
+        const node: Inline = PATH_FULL_RE.test(body) || WINDOWS_PATH_RE.test(body)
           ? { kind: 'path', text: body, isCode: true, ...pathParts(body) }
           : { kind: 'code', text: body }
         push(node, end + run.length)

@@ -5,6 +5,7 @@ import type { EngineInterface, On } from 'claude-code'
 
 import { type Cell, capsuleColors, usageRow } from './capsules'
 import { gradient } from './parse'
+import { latinOf } from './settings'
 import { PARTS } from './state'
 import { DEFAULT_STYLE, MAIN_STYLES, STYLE_NAMES, type StyleName, STYLE_NOTES, isStyleName, lookOf, schemeOf } from './styles'
 import { HEADING_BARS } from './reply'
@@ -74,6 +75,12 @@ export const nextOf = (key: string, step: 1 | -1, names = listed): string | unde
   const ring = [...names, MORE, ...Object.keys(PARTS).map(part => `part:${part}`)]
   const at = ring.indexOf(key)
   return at < 0 ? ring[0] : ring[at + step]
+}
+
+// The style a letter of the person's layout picks, by the key it is typed with.
+export const styleOfLetter = (letter: string, names = listed): string | undefined => {
+  const latin = latinOf(letter)
+  return latin === undefined ? undefined : names[STYLE_KEYS.indexOf(latin)]
 }
 
 // `[Image #1]`, `[Pasted text #2 +10 lines]`: a draft put back as text could lose what they stand for.
@@ -146,7 +153,7 @@ export function registerWindow(on: On): void {
   })
 
   // In a window taller than its place the engine scrolls by ↑↓ instead of moving; ← it
-  // takes for the list of agents. The key waits 50 ms at most, so nothing here is awaited.
+  // takes for the list of agents, a letter of another layout for text of the prompt. The key waits 50 ms at most, so nothing here is awaited.
   on('ui.key', { component: 'Pane', requestId: STYLE_PANE }, ($, e, next) => {
     if (e.ctrl || e.meta) return next(e)
     const isAcross = e.key === 'left' || e.key === 'right'
@@ -155,7 +162,10 @@ export function registerWindow(on: On): void {
       if (key !== undefined) void moveTo($, key).catch(() => {})
       return {}
     }
-    return next(e)
+    const name = styleOfLetter(e.key)
+    if (name === undefined) return next(e)
+    void moveTo($, name).catch(() => {})
+    return {}
   })
 
   on('ui.render', { component: 'Pane', requestId: STYLE_PANE }, async ($, e) => {

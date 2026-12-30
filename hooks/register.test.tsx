@@ -13,7 +13,8 @@ import {
   splitRow,
 } from './parse'
 import { withoutMeters } from './register'
-import { lines, resolvePath } from './reply'
+import { resolvePath } from './paths'
+import { lines } from './reply'
 import { MAIN_STYLES, STYLE_NAMES, lookOf, schemeOf } from './styles'
 import { besideOf, listedOf, nextOf } from './window'
 
@@ -751,6 +752,8 @@ const start = async ($: any, on: any) => {
   on('session.messages', async () => ({ value: [{ role: 'assistant', text: '', toolUses: world.uses, uuid: 'u' }] }))
   on('session.start', async () => ({ cwd: '/p' }))
   on('session.cwd', async () => ({ value: '/p' }))
+  on('session.info', async () => ({ value: { transcriptPath: '', platform: 'wsl' } }))
+  on('session.model', async () => ({ value: 'claude-opus-5-6' }))
   on('session.usage', async (_$: unknown, e: any) => {
     const breakdown = e.breakdown && { totalTokens: world.tokens, rawMaxTokens: world.capacity, categories: [] }
     return { value: { context: { tokens: world.tokens, percent: 10, window: 200_000, breakdown }, rateLimits: world.limits, cost: { usd: 0 } } }
@@ -855,8 +858,8 @@ test('a long turn and a question left waiting notify, a short turn and a quick a
   await end(90_000)
   await clock.advance(100)
   expect(world.notified).toEqual(['? waiting for you: permission prompt', '✓ done · 1m 30s'])
-  // The terminal has no channel, so Windows is asked.
-  expect(world.ran.filter(name => name === 'powershell.exe')).toHaveLength(2)
+  // The terminal has no channel, so Windows is asked; once before, for the time zone.
+  expect(world.ran.filter(name => name === 'powershell.exe')).toHaveLength(3)
 })
 
 test('a file made after it was named gets its link when the turn ends', async ($, on) => {

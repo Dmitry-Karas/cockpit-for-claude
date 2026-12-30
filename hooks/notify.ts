@@ -1,4 +1,4 @@
-// A Windows notification from WSL, for a terminal that has no notifications of its own.
+// The system's own notifications, for a terminal that has none.
 
 // Every character as its code: no quoting to get wrong, and no code page to lose letters in.
 const literal = (text: string): string => `(-join[char[]](${Array.from({ length: text.length }, (_, i) => text.charCodeAt(i)).join(',')}))`
@@ -16,3 +16,10 @@ export const toastScript = (title: string, text: string): string =>
     ...[title, text].map((words, i) => `[void]$t.Item(${i}).AppendChild($x.CreateTextNode(${literal(words)}))`),
     `[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('${SENDER}').Show([Windows.UI.Notifications.ToastNotification]::new($x))`,
   ].join(';')
+
+// For macOS: the words are arguments of the script, never a part of it.
+export const appleNotice = (title: string, text: string): string[] => [
+  'osascript',
+  ...['on run argv', 'display notification (item 2 of argv) with title (item 1 of argv)', 'end run'].flatMap(line => ['-e', line]),
+  title, text,
+]
