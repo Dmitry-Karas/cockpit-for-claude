@@ -3,5 +3,13 @@
   "version": "1.0.0",
   "license": "MIT",
   "description": "A cockpit for the terminal: styled replies (frame, headings, tables, code cards with /cc), what Claude is doing now, labelled and timed tool rows, and in the status line model and effort buttons and context and limit capsules with a forecast.",
-  "types": "./types/index.d.ts"
+  "author": {
+    "name": "Dmytro Karas"
+  },
+  "types": "./types/index.d.ts",
+  "network": {
+    "hosts": [
+      "platform.claude.com"
+    ]
+  }
 }

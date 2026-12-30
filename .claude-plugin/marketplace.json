@@ -1,6 +1,9 @@
 {
   "name": "cockpit-for-claude",
-  "owner": { "name": "Dmitry-Karas" },
+  "description": "Cockpit for Claude Code: usage meters with a forecast, model and effort menus, styled replies and live progress in the terminal.",
+  "owner": {
+    "name": "Dmytro Karas"
+  },
   "plugins": [
     {
       "name": "cockpit",
